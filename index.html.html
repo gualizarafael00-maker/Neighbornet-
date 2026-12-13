@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>NeighborNet</title>
+<meta name="claude:search" content="NeighborNet is a phone-style app with tabs for Home, Explore, Saved and Add. It lists hospitals, hotels, food places and housing in Cebu, Philippines, with an emergency call button, distance sorting, saved places, reviews and directions. Teal and sand design.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f3f7f6;--card:#fff;--ink:#10282b;--mute:#5b7174;--teal:#0f6e75;--sun:#f2a900;--red:#c8372d;--line:#d6e2e1;box-sizing:border-box}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0d1d1f;--card:#15292c;--ink:#e8f1f0;--mute:#93aeb0;--teal:#4cc3cc;--line:#264246}}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font-family:Nunito,system-ui,sans-serif;line-height:1.4}
+#app{max-width:480px;margin:auto;height:100%;display:flex;flex-direction:column;background:var(--bg)}
+header{padding:calc(12px + env(safe-area-inset-top,0px)) 16px 12px;background:var(--teal);color:#fff}
+header b{font-size:20px;font-weight:800}header small{display:block;opacity:.85}
+main{flex:1;overflow-y:auto;padding:14px 16px}
+nav{display:flex;border-top:1px solid var(--line);background:var(--card);padding-bottom:env(safe-area-inset-bottom,0px)}
+nav button{flex:1;border:0;background:none;color:var(--mute);padding:8px 0;border-radius:0;font-size:12px;display:flex;flex-direction:column;align-items:center;gap:2px}
+nav button span{font-size:22px}nav button.on{color:var(--teal);font-weight:800}
+input,select,textarea{width:100%;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font:inherit}
+button{font:inherit;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:9px 14px;border-radius:999px}
+button:focus-visible,a:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+.sos{width:100%;display:flex;align-items:center;gap:12px;background:var(--red);color:#fff;border:0;border-radius:16px;padding:14px;margin:12px 0;text-align:left}
+.sos span{font-size:28px}.sos b{display:block}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+.tile{border-radius:16px;padding:16px 12px;text-align:left;font-weight:800;display:flex;flex-direction:column;gap:6px}
+.tile span{font-size:28px}.tile small{font-weight:400;color:var(--mute)}
+h2{font-size:17px;margin:16px 0 4px}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:10px 0}.chips button{white-space:nowrap}
+.chip.on{background:var(--teal);color:#fff;border-color:var(--teal)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin:10px 0}
+.card h3{margin:0 0 2px;font-size:17px}.m{color:var(--mute);font-size:14px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.act{border-radius:12px;text-decoration:none;display:inline-block;padding:10px 14px;background:var(--teal);color:#fff;border:0}
+.act.alt{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.sun{background:var(--sun);color:#10282b;border:0;font-weight:700}
+.rv{border-top:1px dashed var(--line);margin-top:10px;padding-top:8px}
+label{display:block;margin:10px 0 4px;font-weight:700}
+#toast{position:fixed;left:50%;bottom:calc(80px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:20}
+#toast.show{opacity:1}
+dialog{border:0;border-radius:20px 20px 0 0;background:var(--card);color:var(--ink);width:100%;max-width:480px;margin:auto auto 0;padding:18px}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+</style></head><body>
+<div id="app"><header><b>NeighborNet</b><small>Help is closer than you think.</small></header>
+<main id="main"></main>
+<nav id="nav"></nav></div>
+<dialog id="dlg"><div id="dbody"></div></dialog><div id="toast" role="status"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+// ---- SUPABASE: paste your values to switch from sample data to your database ----
+const SUPABASE_URL="", SUPABASE_ANON_KEY="";
+const sb=(SUPABASE_URL&&SUPABASE_ANON_KEY&&window.supabase)?window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY):null;
+const CATS=["All","Hospitals","Hotels","Food & cafés","Housing"];
+const ICON={Hospitals:"🏥",Hotels:"🏨","Food & cafés":"🍜",Housing:"🏠"};
+let places=[
+{id:1,name:"Vicente Sotto Memorial Medical Center",category:"Hospitals",area:"B. Rodriguez St, Cebu City",lat:10.3059,lng:123.8914,phone:"",hours:"Open 24 hours"},
+{id:2,name:"Chong Hua Hospital (Fuente)",category:"Hospitals",area:"Fuente Osmeña, Cebu City",lat:10.3105,lng:123.8908,phone:"",hours:"Open 24 hours"},
+{id:3,name:"Cebu Doctors' University Hospital",category:"Hospitals",area:"Osmeña Blvd, Cebu City",lat:10.3167,lng:123.8975,phone:"",hours:"Open 24 hours"},
+{id:4,name:"Perpetual Succour Hospital",category:"Hospitals",area:"Gorordo Ave, Cebu City",lat:10.3225,lng:123.8957,phone:"",hours:"Open 24 hours"},
+{id:5,name:"Chong Hua Hospital Mandaue",category:"Hospitals",area:"Mandaue City",lat:10.338,lng:123.933,phone:"",hours:"Open 24 hours"},
+{id:6,name:"Marco Polo Plaza Cebu",category:"Hotels",area:"Nivel Hills, Lahug, Cebu City",lat:10.341,lng:123.897,phone:"",hours:"Front desk 24 hours"},
+{id:7,name:"Waterfront Cebu City Hotel",category:"Hotels",area:"Salinas Dr, Lahug, Cebu City",lat:10.33,lng:123.904,phone:"",hours:"Front desk 24 hours"},
+{id:8,name:"Radisson Blu Cebu",category:"Hotels",area:"Cebu City",lat:10.3178,lng:123.904,phone:"",hours:"Front desk 24 hours"},
+{id:9,name:"Crimson Resort and Spa Mactan",category:"Hotels",area:"Lapu-Lapu City, Mactan",lat:10.293,lng:123.99,phone:"",hours:"Front desk 24 hours"},
+{id:10,name:"Shangri-La Mactan",category:"Hotels",area:"Lapu-Lapu City, Mactan",lat:10.286,lng:124.0,phone:"",hours:"Front desk 24 hours"},
+{id:11,name:"Larsian BBQ",category:"Food & cafés",area:"Fuente Osmeña, Cebu City",lat:10.3112,lng:123.8918,phone:"",hours:"Evenings"},
+{id:12,name:"Sugbo Mercado",category:"Food & cafés",area:"Cebu IT Park, Lahug",lat:10.329,lng:123.906,phone:"",hours:"Check before visiting"},
+{id:13,name:"Taboan Public Market",category:"Food & cafés",area:"Cebu City",lat:10.292,lng:123.892,phone:"",hours:"Daytime"},
+{id:14,name:"Cebu (Velez) General Hospital",category:"Hospitals",area:"F. Ramos St, Cebu City",lat:10.3052,lng:123.8987,phone:"",hours:"Open 24 hours"},
+{id:15,name:"Southwestern University Medical Center",category:"Hospitals",area:"Urgello St, Cebu City",lat:10.3025,lng:123.892,phone:"",hours:"Open 24 hours"},
+{id:16,name:"Cebu North General Hospital",category:"Hospitals",area:"Talamban, Cebu City",lat:10.359,lng:123.917,phone:"",hours:"Open 24 hours"},
+{id:17,name:"UC Medical Center",category:"Hospitals",area:"Banilad, Mandaue City",lat:10.34,lng:123.912,phone:"",hours:"Open 24 hours"},
+{id:18,name:"Mactan Doctors' Hospital",category:"Hospitals",area:"Lapu-Lapu City",lat:10.311,lng:123.956,phone:"",hours:"Open 24 hours"},
+{id:19,name:"Cebu South Medical Center",category:"Hospitals",area:"Talisay City",lat:10.268,lng:123.848,phone:"",hours:"Open 24 hours"},
+{id:20,name:"Montebello Villa Hotel",category:"Hotels",area:"Banilad, Cebu City",lat:10.334,lng:123.91,phone:"",hours:"Front desk 24 hours"},
+{id:21,name:"Quest Hotel & Conference Center",category:"Hotels",area:"Archbishop Reyes Ave, Cebu City",lat:10.318,lng:123.905,phone:"",hours:"Front desk 24 hours"},
+{id:22,name:"Seda Ayala Center Cebu",category:"Hotels",area:"Cebu Business Park, Cebu City",lat:10.3185,lng:123.905,phone:"",hours:"Front desk 24 hours"},
+{id:23,name:"Bluewater Maribago Beach Resort",category:"Hotels",area:"Maribago, Lapu-Lapu City",lat:10.29,lng:124.006,phone:"",hours:"Front desk 24 hours"},
+{id:24,name:"Ayala Center Cebu",category:"Food & cafés",area:"Cebu Business Park, Cebu City",lat:10.318,lng:123.905,phone:"",hours:"Mall hours"},
+{id:25,name:"SM City Cebu",category:"Food & cafés",area:"North Reclamation Area, Cebu City",lat:10.3115,lng:123.918,phone:"",hours:"Mall hours"},
+{id:26,name:"Zubuchon",category:"Food & cafés",area:"Cebu City",lat:10.33,lng:123.906,phone:"",hours:"Check before visiting"},
+{id:27,name:"CNT Lechon",category:"Food & cafés",area:"Cebu City",lat:10.3,lng:123.9,phone:"",hours:"Check before visiting"}
+];
+let state={tab:"home",cat:"All",q:"",sort:false,pos:null};
+const S=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
+const W=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+let saved=S("nn_saved",[]), reviews=S("nn_reviews",{});
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function toast(t){const e=$("toast");e.textContent=t;e.classList.add("show");setTimeout(()=>e.classList.remove("show"),2200)}
+function km(a,b,c,d){const r=Math.PI/180,x=(c-a)*r,y=(d-b)*r,h=Math.sin(x/2)**2+Math.cos(a*r)*Math.cos(c*r)*Math.sin(y/2)**2;return 12742*Math.asin(Math.sqrt(h))}
+function card(p){const rv=reviews[p.id]||[],avg=rv.length?(rv.reduce((s,r)=>s+r.s,0)/rv.length).toFixed(1):null;
+ return `<div class="card" data-open="${p.id}" tabindex="0" role="button"><h3>${ICON[p.category]||"📍"} ${esc(p.name)}</h3><div class="m">${esc(p.area)}${p.d!=null?` · ${p.d.toFixed(1)} km`:""}</div><div class="m">${esc(p.hours||"")} ${avg?`· ★ ${avg}`:""}</div></div>`}
+function filtered(){let l=places.filter(p=>(state.cat==="All"||p.category===state.cat)&&(p.name+p.area+p.category).toLowerCase().includes(state.q.toLowerCase()));
+ if(state.pos)l.forEach(p=>p.d=km(state.pos[0],state.pos[1],p.lat,p.lng));
+ if(state.sort&&state.pos)l.sort((a,b)=>a.d-b.d);return l}
+function view(){
+ const nav=[["home","🏠","Home"],["explore","🔎","Explore"],["saved","❤️","Saved"],["add","➕","Add"]];
+ $("nav").innerHTML=nav.map(n=>`<button data-t="${n[0]}" class="${state.tab===n[0]?"on":""}" aria-label="${n[2]}"><span>${n[1]}</span>${n[2]}</button>`).join("");
+ const m=$("main");
+ if(state.tab==="home"){
+  m.innerHTML=`<input id="hq" placeholder="Search hospitals, hotels, food" aria-label="Search">
+  <button class="sos" data-a="sos"><span>🚨</span><div><b>Emergency? Call 911</b><small>Philippines national emergency line</small></div></button>
+  <div class="tiles">${CATS.slice(1).map(c=>`<button class="tile card" data-cat="${c}"><span>${ICON[c]}</span>${c}<small>${places.filter(p=>p.category===c).length} places</small></button>`).join("")}</div>
+  <h2>Near you</h2><button id="loc">Use my location</button>${filtered().slice(0,4).map(card).join("")}`;
+  $("hq").onkeydown=e=>{if(e.key==="Enter"){state.q=e.target.value;state.tab="explore";view()}};
+  $("loc").onclick=locate}
+ if(state.tab==="explore"){const l=filtered();
+  m.innerHTML=`<input id="eq" value="${esc(state.q)}" placeholder="Search" aria-label="Search">
+  <div class="chips">${CATS.map(c=>`<button class="chip ${c===state.cat?"on":""}" data-cat="${c}">${c}</button>`).join("")}</div>
+  <button id="srt">${state.sort?"Sorted by distance":"Sort by distance"}</button>
+  ${l.length?l.map(card).join(""):'<div class="card m">Nothing found. Try another word or category, or add a listing.</div>'}`;
+  $("eq").oninput=e=>{state.q=e.target.value;const p=e.target.selectionStart;view();$("eq").focus();$("eq").setSelectionRange(p,p)};
+  $("srt").onclick=()=>state.sort?(state.sort=false,view()):locate()}
+ if(state.tab==="saved"){const l=places.filter(p=>saved.includes(p.id));
+  m.innerHTML=`<h2>Saved places</h2>`+(l.length?l.map(card).join(""):'<div class="card m">Nothing saved yet. Tap a place, then Save.</div>')}
+ if(state.tab==="add"){
+  m.innerHTML=`<h2>Add a listing</h2><label for="n">Name</label><input id="n"><label for="c">Category</label><select id="c">${CATS.slice(1).map(c=>`<option>${c}</option>`).join("")}</select>
+  <label for="a">Area in Cebu</label><input id="a"><label for="p">Phone (optional)</label><input id="p" type="tel">
+  <p><button class="act" id="ok">Add listing</button></p>`;
+  $("ok").onclick=addListing}}
+function locate(){if(!navigator.geolocation)return toast("Location is not available");
+ navigator.geolocation.getCurrentPosition(g=>{state.pos=[g.coords.latitude,g.coords.longitude];state.sort=true;view()},()=>toast("Allow location to sort by distance"))}
+async function addListing(){const name=$("n").value.trim();if(!name)return toast("Add a name first");
+ const p={id:Date.now(),name,category:$("c").value,area:$("a").value.trim()||"Cebu",lat:10.3157,lng:123.8854,phone:$("p").value.trim(),hours:"Hours not added"};
+ if(sb){try{const {data}=await sb.from("places").insert({name:p.name,category:p.category,area:p.area,lat:p.lat,lng:p.lng,phone:p.phone,hours:p.hours}).select().single();if(data)p.id=data.id}catch(e){}}
+ places.unshift(p);toast("Listing added");state.tab="explore";state.cat="All";state.q="";view()}
+function detail(p){const rv=reviews[p.id]||[],sv=saved.includes(p.id);
+ $("dbody").innerHTML=`<h3 style="margin:0">${ICON[p.category]||"📍"} ${esc(p.name)}</h3><div class="m">${esc(p.category)} · ${esc(p.area)}</div><div class="m">${esc(p.hours||"")}</div>
+ <div class="row" style="margin:12px 0"><button class="act" id="call">Call</button><a class="act alt" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.name+" Cebu")}">Directions</a><button id="sv">${sv?"Saved ✓":"Save"}</button></div>
+ <b>Reviews</b>${rv.length?rv.map(r=>`<div class="rv">★ ${r.s} <span class="m">${esc(r.t)}</span></div>`).join(""):'<p class="m">No reviews yet. Be the first.</p>'}
+ <label for="rs">Rating</label><select id="rs"><option>5</option><option>4</option><option>3</option><option>2</option><option>1</option></select>
+ <label for="rt">Your review</label><textarea id="rt" rows="2"></textarea>
+ <div class="row" style="margin-top:10px"><button class="act" id="rp">Post review</button><button id="rx">Close</button></div>`;
+ $("dlg").showModal();$("rx").onclick=()=>$("dlg").close();
+ $("call").onclick=()=>p.phone?location.href="tel:"+p.phone:toast("No phone number added yet");
+ $("sv").onclick=()=>{saved=sv?saved.filter(x=>x!==p.id):[...saved,p.id];W("nn_saved",saved);$("dlg").close();toast(sv?"Removed":"Saved");view()};
+ $("rp").onclick=async()=>{const t=$("rt").value.trim();if(!t)return toast("Write a few words first");
+  const r={s:+$("rs").value,t};(reviews[p.id]=reviews[p.id]||[]).push(r);W("nn_reviews",reviews);
+  if(sb){try{await sb.from("reviews").insert({place_id:p.id,rating:r.s,comment:t})}catch(e){}}
+  toast("Review posted");detail(p);view()}}
+document.addEventListener("click",e=>{
+ const t=e.target.closest("[data-t]");if(t){state.tab=t.dataset.t;return view()}
+ const c=e.target.closest("[data-cat]");if(c){state.cat=c.dataset.cat;state.tab="explore";return view()}
+ if(e.target.closest("[data-a=sos]"))return location.href="tel:911";
+ const o=e.target.closest("[data-open]");if(o)detail(places.find(x=>x.id==o.dataset.open))});
+document.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.dataset.open)e.target.click()});
+async function load(){if(sb){try{const {data}=await sb.from("places").select("*").order("name");if(data&&data.length)places=data;
+ const r=await sb.from("reviews").select("*");if(r.data){reviews={};r.data.forEach(x=>(reviews[x.place_id]=reviews[x.place_id]||[]).push({s:x.rating,t:x.comment}))}}catch(e){toast("Using sample data")}}
+ view()}
+load();
+</script></body></html>
