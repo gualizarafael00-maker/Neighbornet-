@@ -49,8 +49,9 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
 // ---- SUPABASE: paste your values to switch from sample data to your database ----
-const SUPABASE_URL="", SUPABASE_ANON_KEY="";
-const sb=(SUPABASE_URL&&SUPABASE_ANON_KEY&&window.supabase)?window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY):null;
+const SUPABASE_URL="https://glneeglluuijfhuwmbmj.supabase.co", SUPABASE_ANON_KEY="sb_publishable_ff61tq3CPmtYsLvRwai_sg_0UM4v2BM";
+const sb=(SUPABASE_URL&&SUPABASE_ANON_KEY)?1:null;
+async function db(path,method,body){const r=await fetch(SUPABASE_URL+"/rest/v1/"+path,{method:method||"GET",headers:{apikey:SUPABASE_ANON_KEY,"Content-Type":"application/json",Prefer:"return=representation"},body:body?JSON.stringify(body):undefined});if(!r.ok)throw new Error(r.status+" "+await r.text());return r.json()}
 const CATS=["All","Hospitals","Hotels","Food & cafés","Housing"];
 const ICON={Hospitals:"🏥",Hotels:"🏨","Food & cafés":"🍜",Housing:"🏠"};
 let places=[
@@ -88,10 +89,10 @@ const W=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 let saved=S("nn_saved",[]), reviews=S("nn_reviews",{});
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-function toast(t){const e=$("toast");e.textContent=t;e.classList.add("show");setTimeout(()=>e.classList.remove("show"),2200)}
+function toast(t){const e=$("toast");e.textContent=t;e.classList.add("show");setTimeout(()=>e.classList.remove("show"),5000)}
 function km(a,b,c,d){const r=Math.PI/180,x=(c-a)*r,y=(d-b)*r,h=Math.sin(x/2)**2+Math.cos(a*r)*Math.cos(c*r)*Math.sin(y/2)**2;return 12742*Math.asin(Math.sqrt(h))}
 function card(p){const rv=reviews[p.id]||[],avg=rv.length?(rv.reduce((s,r)=>s+r.s,0)/rv.length).toFixed(1):null;
- return `<div class="card" data-open="${p.id}" tabindex="0" role="button"><h3>${ICON[p.category]||"📍"} ${esc(p.name)}</h3><div class="m">${esc(p.area)}${p.d!=null?` · ${p.d.toFixed(1)} km`:""}</div><div class="m">${esc(p.hours||"")} ${avg?`· ★ ${avg}`:""}</div></div>`}
+ return <div class="card" data-open="${p.id}" tabindex="0" role="button"><h3>${ICON[p.category]||"📍"} ${esc(p.name)}</h3><div class="m">${esc(p.area)}${p.d!=null? · ${p.d.toFixed(1)} km`:""}</div><div class="m">${esc(p.hours||"")} ${avg?`· ★ ${avg}`:""}</div></div>`}
 function filtered(){let l=places.filter(p=>(state.cat==="All"||p.category===state.cat)&&(p.name+p.area+p.category).toLowerCase().includes(state.q.toLowerCase()));
  if(state.pos)l.forEach(p=>p.d=km(state.pos[0],state.pos[1],p.lat,p.lng));
  if(state.sort&&state.pos)l.sort((a,b)=>a.d-b.d);return l}
@@ -124,7 +125,7 @@ function locate(){if(!navigator.geolocation)return toast("Location is not availa
  navigator.geolocation.getCurrentPosition(g=>{state.pos=[g.coords.latitude,g.coords.longitude];state.sort=true;view()},()=>toast("Allow location to sort by distance"))}
 async function addListing(){const name=$("n").value.trim();if(!name)return toast("Add a name first");
  const p={id:Date.now(),name,category:$("c").value,area:$("a").value.trim()||"Cebu",lat:10.3157,lng:123.8854,phone:$("p").value.trim(),hours:"Hours not added"};
- if(sb){try{const {data}=await sb.from("places").insert({name:p.name,category:p.category,area:p.area,lat:p.lat,lng:p.lng,phone:p.phone,hours:p.hours}).select().single();if(data)p.id=data.id}catch(e){}}
+ if(sb){try{const d=await db("places","POST",{name:p.name,category:p.category,area:p.area,lat:p.lat,lng:p.lng,phone:p.phone,hours:p.hours});if(d[0])p.id=d[0].id}catch(e){return toast("Not saved: "+e.message.slice(0,140))}}
  places.unshift(p);toast("Listing added");state.tab="explore";state.cat="All";state.q="";view()}
 function detail(p){const rv=reviews[p.id]||[],sv=saved.includes(p.id);
  $("dbody").innerHTML=`<h3 style="margin:0">${ICON[p.category]||"📍"} ${esc(p.name)}</h3><div class="m">${esc(p.category)} · ${esc(p.area)}</div><div class="m">${esc(p.hours||"")}</div>
@@ -138,7 +139,7 @@ function detail(p){const rv=reviews[p.id]||[],sv=saved.includes(p.id);
  $("sv").onclick=()=>{saved=sv?saved.filter(x=>x!==p.id):[...saved,p.id];W("nn_saved",saved);$("dlg").close();toast(sv?"Removed":"Saved");view()};
  $("rp").onclick=async()=>{const t=$("rt").value.trim();if(!t)return toast("Write a few words first");
   const r={s:+$("rs").value,t};(reviews[p.id]=reviews[p.id]||[]).push(r);W("nn_reviews",reviews);
-  if(sb){try{await sb.from("reviews").insert({place_id:p.id,rating:r.s,comment:t})}catch(e){}}
+  if(sb){try{await db("reviews","POST",{place_id:p.id,rating:r.s,comment:t})}catch(e){return toast("Not saved: "+e.message.slice(0,140))}}
   toast("Review posted");detail(p);view()}}
 document.addEventListener("click",e=>{
  const t=e.target.closest("[data-t]");if(t){state.tab=t.dataset.t;return view()}
@@ -146,8 +147,8 @@ document.addEventListener("click",e=>{
  if(e.target.closest("[data-a=sos]"))return location.href="tel:911";
  const o=e.target.closest("[data-open]");if(o)detail(places.find(x=>x.id==o.dataset.open))});
 document.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.dataset.open)e.target.click()});
-async function load(){if(sb){try{const {data}=await sb.from("places").select("*").order("name");if(data&&data.length)places=data;
- const r=await sb.from("reviews").select("*");if(r.data){reviews={};r.data.forEach(x=>(reviews[x.place_id]=reviews[x.place_id]||[]).push({s:x.rating,t:x.comment}))}}catch(e){toast("Using sample data")}}
+async function load(){if(sb){try{const d=await db("places?select=*&order=name");if(d.length)places=d;
+ const r=await db("reviews?select=*");reviews={};r.forEach(x=>(reviews[x.place_id]=reviews[x.place_id]||[]).push({s:x.rating,t:x.comment}))}catch(e){toast("Using sample data: "+e.message.slice(0,120))}}
  view()}
 load();
 </script></body></html>
